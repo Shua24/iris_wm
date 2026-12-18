@@ -26,21 +26,16 @@ with Iris.Server;
 with Iris.Wlroots.C_Types;
 with Iris.Wlroots.Display;
 with Iris.Wlroots.Protocols;
-with Iris.Wlroots.Render;
 
 procedure Init_Probe is
 
    use Iris.Wlroots.C_Types;
    use type Iris.Server.Startup_Result;
 
-
    Server  : Iris.Server.Instance;
    Result  : Iris.Server.Startup_Result;
    Display : Opaque_Pointer;
-   Backend : Opaque_Pointer;
    Renderer : Opaque_Pointer;
-   Allocator : Opaque_Pointer;
-   Shm_Ready : Boolean;
    Socket    : Interfaces.C.Strings.chars_ptr;
    Socket_Ok : Boolean;
 
@@ -58,34 +53,12 @@ begin
    end if;
 
    Display := Iris.Server.Display_Handle (Server);
-   Backend := Iris.Server.Backend_Handle (Server);
+   Renderer := Iris.Server.Renderer_Handle (Server);
 
-   --  The renderer must exist before the compositor global is created, because
-   --  wlr_compositor_create takes it to build textures from client buffers.
-   Renderer := Iris.Wlroots.Render.Renderer_Autocreate (Backend);
-   if Is_Null (Renderer) then
-      Fail ("no renderer");
-      Iris.Server.Finish (Server);
-      return;
-   end if;
-
-   Allocator := Iris.Wlroots.Render.Allocator_Autocreate (Backend, Renderer);
-   if Is_Null (Allocator) then
-      Fail ("no allocator");
-      Iris.Server.Finish (Server);
-      return;
-   end if;
-
-   --  wl_shm before any client connects: without it clients cannot send
-   --  buffers at all, and the connection would look successful while nothing
-   --  could be drawn.
-   Shm_Ready := To_Boolean
-     (Iris.Wlroots.Render.Init_Shared_Memory (Renderer, Display));
-   if not Shm_Ready then
-      Fail ("wl_shm initialisation failed");
-      Iris.Server.Finish (Server);
-      return;
-   end if;
+   --  Renderer, allocator and wl_shm now belong to Iris.Server. The probe
+   --  only consumes the renderer handle: the compositor global must exist
+   --  before clients connect, and wlr_compositor_create takes the renderer to
+   --  build textures from client buffers.
 
    --  The globals, at the versions Iris advertises.
    declare

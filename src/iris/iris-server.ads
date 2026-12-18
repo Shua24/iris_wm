@@ -33,6 +33,12 @@
 --       destroy handler in this package does exactly that, because
 --       wlr_backend_finish asserts the listener list is empty.
 --
+--    3. The scene is destroyed before the allocator and the renderer, and the
+--       allocator before the renderer. The binding records why: the scene
+--       holds textures and buffers the renderer and allocator own, and
+--       Renderer_Destroy requires the scene and allocator built on it to be
+--       gone already.
+--
 --  A crash during teardown on real hardware means a VT that never comes back,
 --  which is why this package is written before the compositor rather than
 --  after it.
@@ -54,10 +60,9 @@
 --  What this package does not do yet
 --  ---------------------------------------------------------------------------
 --
---  It owns the display and the backend. The renderer, allocator and scene are
---  not here yet, and neither are their destroy calls: the drop doctrine
---  applies to lifetime code too, and a destroy call with nothing to destroy is
---  a stub with extra steps.
+--  It owns the display, backend, renderer, allocator and scene, and publishes
+--  wl_shm as part of renderer setup. Outputs, the scene's output layout and
+--  the remaining protocol globals are not here yet.
 
 with Iris.Wlroots.C_Types;
 
@@ -73,11 +78,14 @@ package Iris.Server is
 
    type Startup_Result is (Succeeded, Display_Unavailable,
                            Event_Loop_Unavailable, Backend_Unavailable,
+                           Renderer_Unavailable, Allocator_Unavailable,
+                           Shared_Memory_Unavailable, Scene_Unavailable,
                            Signal_Handler_Unavailable);
 
    function Start (Server : in out Instance) return Startup_Result;
-   --  Creates the display and autocreates the backend. Returns the first thing
-   --  that failed rather than a bare boolean, so the caller can say which one.
+   --  Creates the display, autocreates the backend, then builds the renderer,
+   --  allocator and scene and publishes wl_shm. Returns the first thing that
+   --  failed rather than a bare boolean, so the caller can say which one.
    --  On any failure, no object is left allocated: a failed Start leaves the
    --  instance in the same state as before it was called. Calling Start on an
    --  instance that is already running returns Succeeded and does nothing.
@@ -89,6 +97,15 @@ package Iris.Server is
    --  ownership; the caller must not destroy it.
 
    function Display_Handle (Server : Instance) return Opaque_Pointer;
+   --  Assumption: Is_Running (Server). Same ownership rule.
+
+   function Renderer_Handle (Server : Instance) return Opaque_Pointer;
+   --  Assumption: Is_Running (Server). Same ownership rule.
+
+   function Allocator_Handle (Server : Instance) return Opaque_Pointer;
+   --  Assumption: Is_Running (Server). Same ownership rule.
+
+   function Scene_Handle (Server : Instance) return Opaque_Pointer;
    --  Assumption: Is_Running (Server). Same ownership rule.
 
    procedure Run (Server : in out Instance);
@@ -112,6 +129,9 @@ private
       Display      : Opaque_Pointer := No_Pointer;
       Event_Loop   : Opaque_Pointer := No_Pointer;
       Backend      : Opaque_Pointer := No_Pointer;
+      Renderer     : Opaque_Pointer := No_Pointer;
+      Allocator    : Opaque_Pointer := No_Pointer;
+      Scene        : Opaque_Pointer := No_Pointer;
       Sigint_Source  : Opaque_Pointer := No_Pointer;
       Sigterm_Source : Opaque_Pointer := No_Pointer;
       Running      : Boolean := False;

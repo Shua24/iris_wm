@@ -159,6 +159,9 @@ jobs:
       - name: Init check (real client connects)
         run: WLR_BACKENDS=headless ./scripts/init-check.sh
 
+      - name: Start check (real main starts and exits)
+        run: WLR_BACKENDS=headless ./scripts/start-check.sh
+
       # No GPU in a container, so the DRM path cannot be exercised here at all.
       # scripts/drm-check.sh (task D5) is the substitute, run by hand on real
       # hardware. Do not add a DRM step to this job and call it coverage.
