@@ -10,18 +10,21 @@ already does well. It is not a safety-critical system and does not pretend to be
 
 ## Status
 
-**Pre-alpha. There is no picture yet.** The compositor builds, starts on the X11 (nested) and
-headless backends, publishes its protocol globals, answers a real client, and exits cleanly on
-`SIGTERM`. It draws nothing: the renderer and scene are not wired yet, so a client's buffer is
-accepted and then dropped on the floor. The surface is not up, and `wlr_scene` is untouched.
+**Pre-alpha. There is no picture yet.** The compositor builds, brings up the display, backend,
+renderer, allocator and scene, publishes `wl_shm`, and exits cleanly on `SIGTERM` with no
+clients. The init probe additionally publishes the protocol globals and answers a real
+`wayland-info` client. It still draws nothing: no output or scene output exists yet, and
+`bin/iris_wm` does not create the protocol globals beyond `wl_shm` yet, so a client cannot
+present a surface.
 
 What exists, and is exercised by CI on every push:
 
 - The wlroots 0.20 binding, hand-written against the installed headers. Every mirrored struct
   layout is diffed against a C `offsetof` ground truth, and every listener registration is
   asserted to remove itself before the object it hangs from is destroyed.
-- Object-graph and teardown ownership in `Iris.Server`, with a regression test for the listener
-  lifetime rule and a control arm that aborts without it.
+- Object-graph and teardown ownership in `Iris.Server`, covering display, backend, renderer,
+  allocator and scene, with a regression test for the listener lifetime rule and a control arm
+  that aborts without it.
 - The SPARK-owned core: window geometry and the floating placement policy. The proof gate
   discharges every check, and asserts on the check table rather than the exit status, because a
   vacuous `gnatprove` run exits 0.
@@ -78,13 +81,16 @@ The first build generates `config/`, which is ignored by git and must never be e
 
 ## Running
 
-`bin/iris_wm` is still a `null` main, so running it produces a compositor that does nothing and
-returns. What actually comes up today is the init probe, and `scripts/init-check.sh` is the way
-in: it starts that probe on a scratch runtime dir, drives a real `wayland-info` client at it,
+`bin/iris_wm` starts the compositor, prints the Wayland socket it published, runs until
+`SIGTERM`, and exits cleanly; `scripts/start-check.sh` is its acceptance check. The init probe
+is still where the protocol globals are exercised, and `scripts/init-check.sh` is the way in:
+it starts that probe on a scratch runtime dir, drives a real `wayland-info` client at it,
 asserts the protocol versions it sees, then sends `SIGTERM` and requires a clean exit with no
 coredump.
 
 ```
+alr build
+WLR_BACKENDS=headless ./scripts/start-check.sh     # the real main: start, socket, clean exit
 alr exec -- gprbuild -P tests/binding_probe.gpr    # builds the probe and test mains
 WLR_BACKENDS=headless ./scripts/init-check.sh      # headless, the CI path
 DISPLAY=:1 ./scripts/init-check.sh                 # nested in an X11 session
